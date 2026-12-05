@@ -42,6 +42,7 @@ function validate(config) {
   for (const key of ['registry', 'health']) if (!isUrl(config[key])) err(`${key}: not an http(s) URL`);
   if (!config.portal || !isUrl(config.portal.url)) err('portal.url: not an http(s) URL');
   if (!config.portal || typeof config.portal.tileSelector !== 'string') err('portal.tileSelector: missing');
+  if (config.portal && 'hidden' in config.portal && !isStrList(config.portal.hidden)) err('portal.hidden: must be a list of slugs');
 
   const d = config.defaults || {};
   if (!Number.isFinite(d.timeoutMs) || d.timeoutMs <= 5000) err('defaults.timeoutMs: must be a number above 5000');
@@ -65,6 +66,9 @@ function validate(config) {
     if ('hookExpect' in g && (!g.hookExpect || typeof g.hookExpect !== 'object' || Array.isArray(g.hookExpect))) err(`${where}: hookExpect must be an object of field: value`);
     if (('advance' in g || 'hookExpect' in g || 'act' in g) && !('hook' in g)) err(`${where}: advance, hookExpect and act need a hook`);
     if ('clickCanvas' in g && typeof g.clickCanvas !== 'boolean') err(`${where}: clickCanvas must be true or false`);
+    if ('clickPoints' in g && !(Array.isArray(g.clickPoints) && g.clickPoints.length && g.clickPoints.every((pt) => Array.isArray(pt) && pt.length === 2 && pt.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)))) err(`${where}: clickPoints must be a non-empty list of [x, y] fractions between 0 and 1`);
+    if ('cdpShot' in g && typeof g.cdpShot !== 'boolean') err(`${where}: cdpShot must be true or false`);
+    if ('clickPoints' in g && g.clickCanvas !== true) err(`${where}: clickPoints needs clickCanvas: true`);
     // Fields a check cannot run without. A cheerpj check with no `expect`, or an
     // empty one, builds a RegExp that matches anything and passes at once; an
     // empty `input` makes the locator `:enabled`, the first enabled element.
@@ -110,6 +114,9 @@ const BAD = [
   ['timeoutMs too low', { games: { x: { type: 'tak', timeoutMs: 5000 } } }, 'games.x: timeoutMs must be a number above 5000'],
   ['keys not a list', { games: { x: { type: 'emscripten', keys: 'ArrowUp' } } }, 'games.x: keys must be a list of strings'],
   ['clickCanvas as a string', { games: { x: { type: 'emscripten', clickCanvas: 'true' } } }, 'games.x: clickCanvas must be true or false'],
+  ['clickPoints out of range', { games: { x: { type: 'emscripten', clickCanvas: true, clickPoints: [[0.5, 1.5]] } } }, 'games.x: clickPoints must be a non-empty list of [x, y] fractions between 0 and 1'],
+  ['clickPoints without clickCanvas', { games: { x: { type: 'emscripten', clickPoints: [[0.5, 0.5]] } } }, 'games.x: clickPoints needs clickCanvas: true'],
+  ['portal.hidden not a list', { portal: { url: 'https://x.dev', tileSelector: '.t', hidden: 'a' } }, 'portal.hidden: must be a list of slugs'],
   ['link-out without url', { linkouts: { x: { type: 'page', title: 'X' } } }, 'linkouts.x: link-out needs an http(s) url'],
   ['defaults.ignore not a list', { defaults: { ignore: 'blanker' } }, 'defaults.ignore: must be a list of strings'],
   ['defaults.fatal not a list', { defaults: { fatal: 'Traceback' } }, 'defaults.fatal: must be a list of strings'],

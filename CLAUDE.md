@@ -62,7 +62,7 @@ A failing check exits non-zero; a watcher that cannot run at all exits 2, and so
 
 `.github/workflows/test.yml` (job `test`) runs on every pull request and on pushes to `main`: `npm ci` (lockfile must match `package.json`) then `npm test`. It is offline: no browser, no live games, no secrets. This `test` check is the merge gate.
 
-`.github/workflows/watch.yml` runs on a daily cron (`0 4 * * *`; nothing may run 10:00-18:00 Denver, and GitHub starts scheduled runs hours late) and on `workflow_dispatch` (optional `only` input). It does **not** run on pushes or pull requests. Only runs on `main` get `DISCORD_WEBHOOK_URL`, so a branch dispatch can be used to try a change without alerting. Only a full run on `main` uploads the `state` artifact; a partial `--only` run must never record state, or it would hide a failure from the next daily run.
+`.github/workflows/watch.yml` runs on a daily cron (`0 4 * * *`; nothing may run 10:00-18:00 Denver, and GitHub starts scheduled runs hours late) and on `workflow_dispatch` (optional `only` input). It does **not** run on pushes or pull requests. A `quiet` job first ends `schedule` runs that start late, inside weekday 10:00-18:00 Denver, without checking anything (manual dispatches always run). The last step opens, comments on or closes the single `watch-red` issue (`scripts/red-issue.js` decides: two red full runs on main in a row open it, a green one closes it). Only runs on `main` get `DISCORD_WEBHOOK_URL`, so a branch dispatch can be used to try a change without alerting. Only a full run on `main` uploads the `state` artifact; a partial `--only` run must never record state, or it would hide a failure from the next daily run.
 
 ## Repository layout
 
@@ -70,6 +70,7 @@ A failing check exits non-zero; a watcher that cannot run at all exits 2, and so
 watch.js        The whole watcher: profiles, CHECKS per game type, retry, portal/API/alias checks, state diff, Discord post, summary
 games.json      Portal/registry/health URLs, defaults (timeoutMs, ignore, fatal), per-game check config, link-out games, sites (a game's pages that are not portal tiles)
 scripts/check-config.js       Offline validation of games.json against the check types in watch.js (npm test)
+scripts/red-issue.js          Decides whether the nightly run opens, comments on or closes the "watch-red" issue (two red nights in a row / first green run)
 scripts/test-cli.js           Offline tests of the CLI (--only/--profiles) and the profile user agents (npm test)
 .github/workflows/watch.yml   Daily schedule, previous-state download, artifact uploads
 .github/workflows/test.yml    PR/push check: npm ci + npm test
