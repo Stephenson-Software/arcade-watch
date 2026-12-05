@@ -117,6 +117,23 @@ function runWatch(args, env) {
     assert.deepStrictEqual(r.stale, ['gone']);
     assert.strictEqual(gameList(reg, { ...cfg, sites: undefined }).expectedTiles, 4, 'no sites section: same count');
   });
+  const redIssue = require(path.join(root, 'scripts', 'red-issue.js'));
+  await test('red-issue: two red nights in a row open it, a green run closes it, a first red night waits', () => {
+    const red = { when: '2026-12-05T04:00:00Z', checks: { 'a@desktop': { ok: false, error: 'boom', since: '2026-12-04T04:00:00Z' }, 'b@desktop': { ok: true } } };
+    const green = { when: '2026-12-05T04:00:00Z', checks: { 'a@desktop': { ok: true } } };
+    assert.strictEqual(redIssue.decide(red, red), 'red');
+    assert.strictEqual(redIssue.decide(green, red), 'none');
+    assert.strictEqual(redIssue.decide(null, red), 'none');
+    assert.strictEqual(redIssue.decide(red, green), 'green');
+    assert.strictEqual(redIssue.decide(red, null), 'none');
+    assert.ok(redIssue.body(red, 'https://run').includes('| a@desktop | 2026-12-04 | boom |'));
+  });
+  await test('gameList: portal.hidden games are still checked but not counted; a hidden slug that left the registry is stale', () => {
+    const r = gameList(reg, { ...cfg, portal: { hidden: ['newgame', 'retired'] } });
+    assert.strictEqual(r.expectedTiles, 3, 'two shown registry games + the fishe link-out');
+    assert.ok(r.games.some((g) => g.slug === 'newgame'), 'a hidden game is still checked');
+    assert.deepStrictEqual(r.stale, ['gone', 'retired (portal.hidden)']);
+  });
   await test('gameList: per-game config over defaults, unconfigured games get a page check, timeouts filled in', () => {
     const by = Object.fromEntries(gameList(reg, cfg).games.map((g) => [g.slug, g]));
     assert.deepStrictEqual([by.tidewater.type, by.tidewater.timeoutMs, by.tidewater.ignore, by.tidewater.aliases], ['emscripten', 90000, ['benign'], ['tw.example']]);

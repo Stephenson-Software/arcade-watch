@@ -139,10 +139,18 @@ Each page's hook is the one its own smoke test uses (`window.orrery.status()`, `
 
 Not covered: gardener's `/3d` garden needs a hub sign-in, and arcade-watch has no credentials, so it is not watched here.
 
-Options by type: `timeoutMs`, `ignore` and `fatal` (any type); `line` (tak-console, cheerpj; required); `input` and `expect` (cheerpj; required, `expect` is a regular expression) and `terminal` (cheerpj); `path`, `canvas`, `keys`, `holdMs`, `clickCanvas` (true or false), `readySelector`, `errorSelector`, `settleMs` and `shotTimeoutMs` (emscripten/canvas; how long one canvas screenshot may wait for a frame, default 15000, raise it for a game whose software-WebGL frames take seconds in CI); `expect` (page; tak-output, required, a regular expression); `path`, `canvas`, `ready` (a JS expression to wait for), `hook` (a JS expression returning an object or JSON string), `hookExpect` (fields the hook must report), `advance` (a numeric hook field that must grow), `act` (a JS expression run once after the first hook read, such as `window.belfry.start()`, for a game whose counters stand still until it is started), `minFrames`, `framesWithinMs` and `minStddev` (strata).
+Options by type: `timeoutMs`, `ignore` and `fatal` (any type); `line` (tak-console, cheerpj; required); `input` and `expect` (cheerpj; required, `expect` is a regular expression) and `terminal` (cheerpj); `path`, `canvas`, `keys`, `holdMs`, `clickCanvas` (true or false), `clickPoints` (with `clickCanvas`: the `[x, y]` canvas fractions to click instead of the 3x3 grid, for a game whose buttons sit elsewhere, such as Forward One), `cdpShot` (true: capture the canvas through CDP, which does not wait for a new frame, for a game that never gives Playwright one, such as Tic Tac Toe SDL), `readySelector`, `errorSelector`, `settleMs` and `shotTimeoutMs` (emscripten/canvas and pygbag; how long one canvas screenshot may wait for a frame, default 15000, raise it for a game whose software-WebGL frames take seconds in CI); `expect` (page; tak-output, required, a regular expression); `path`, `canvas`, `ready` (a JS expression to wait for), `hook` (a JS expression returning an object or JSON string), `hookExpect` (fields the hook must report), `advance` (a numeric hook field that must grow), `act` (a JS expression run once after the first hook read, such as `window.belfry.start()`, for a game whose counters stand still until it is started), `minFrames`, `framesWithinMs` and `minStddev` (strata).
 
 A run can also be started by hand from the Actions tab (**Run workflow**), optionally limited to some slugs. A limited run does not record state.
 
 ## Licence
 
 [Stephenson-NC](LICENSE).
+
+## Portal tile count and the red issue
+
+The portal check expects one tile per registry game plus one per link-out, minus the slugs in `portal.hidden` in `games.json`: registry games the portal does not show yet (on 2026-12-05: coastline, inkling and tapeworks, which have no tile on danielstephenson.dev). Hidden games are still checked as games. A hidden slug that leaves the registry is printed as stale, so the list does not outlive its reason; take a slug out of it once the portal shows the game.
+
+After two red nights in a row, `watch.yml` opens one issue labelled `watch-red` (or comments on the open one), listing each failing check and the date it started failing; the first green full run on main closes it. `scripts/red-issue.js` makes that decision from the previous and current `state.json`.
+
+Scheduled runs that GitHub starts late, inside the owner's weekday quiet hours (10:00-18:00 America/Denver), end at the `quiet` job without checking anything; a run started by hand is never held.

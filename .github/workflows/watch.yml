@@ -13,13 +13,35 @@ on:
 permissions:
   contents: read
   actions: read   # to download the previous run's state artifact
+  issues: write   # the one "watch is red" issue: opened after two red nights, closed when green
 
 concurrency:
   group: arcade-watch
   cancel-in-progress: false
 
 jobs:
+  # GitHub starts scheduled runs hours late (one started 15:07 Denver on
+  # 2026-12-01), so the cron alone cannot keep the watch out of the owner's
+  # weekday quiet hours, 10:00-18:00 America/Denver (weekends exempt). A late
+  # scheduled run ends here, green, with a notice; a run started by hand always
+  # goes ahead.
+  quiet:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.q.outputs.skip }}
+    steps:
+      - id: q
+        if: github.event_name == 'schedule'
+        run: |
+          day=$(TZ=America/Denver date +%u); hm=$(TZ=America/Denver date +%H%M)
+          if [ "$day" -le 5 ] && [ "$((10#$hm))" -ge 1000 ] && [ "$((10#$hm))" -lt 1800 ]; then
+            echo "::notice::Quiet hours ($(TZ=America/Denver date '+%a %H:%M %Z')): this late scheduled run checks nothing. The next night's run takes over."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
   watch:
+    needs: quiet
+    if: needs.quiet.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30   # 20 Strata pages draw with SwiftShader (no GPU) and take 10-100 s each
     steps:
@@ -51,6 +73,7 @@ jobs:
           ls prev || true
 
       - name: Check every game
+        id: check
         env:
           # Only main alerts: a hand-started run on a branch is a trial.
           DISCORD_WEBHOOK_URL: ${{ github.ref == 'refs/heads/main' && secrets.DISCORD_WEBHOOK_URL || '' }}
@@ -82,3 +105,32 @@ jobs:
           path: out/state.json
           retention-days: 30
           if-no-files-found: ignore
+
+      # One issue, not one per night: opened (or commented on) when this run and
+      # the previous full run on main were both red, closed by the first green
+      # run. Decided by scripts/red-issue.js from the two state.json files.
+      - name: Open, update or close the "watch is red" issue
+        if: always() && inputs.only == '' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          action=$(node scripts/red-issue.js prev/state.json out/state.json out/red-issue.md)
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --label watch-red --state open --json number -q '.[0].number // empty')
+          echo "red-issue: $action (open issue: ${num:-none})"
+          case "$action" in
+            red)
+              gh label create watch-red -R "$GITHUB_REPOSITORY" --color B60205 \
+                --description "The nightly watch has been red for two nights or more" 2>/dev/null || true
+              if [ -n "$num" ]; then
+                gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body-file out/red-issue.md
+              else
+                gh issue create -R "$GITHUB_REPOSITORY" --title "The nightly watch is red" \
+                  --label watch-red --body-file out/red-issue.md
+              fi ;;
+            green)
+              if [ -n "$num" ]; then
+                gh issue close "$num" -R "$GITHUB_REPOSITORY" --comment "The watch is green again: $RUN_URL (closed by watch.yml)."
+              fi ;;
+          esac

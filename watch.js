@@ -76,8 +76,17 @@ async function until(fn, ms, msg, every = 500) {
 // Hashes of an element (or the viewport) over time until two differ.
 // shotMs: a screenshot waits for the page's next frame, and a game drawn with
 // software WebGL (CI has no GPU) can take seconds per frame (microbiome, 2026-10-23).
-async function waitForChange(page, target, { tries = 6, gapMs = 2000, between, shotMs = 15000 } = {}) {
-  const shot = async () => hash(target ? await target.screenshot({ timeout: shotMs }) : await page.screenshot());
+// cdp: capture through CDP instead, which does not wait for a new frame: a game
+// whose main loop blocks the compositor never gives Playwright one (Tic Tac Toe
+// SDL, 2026-12-05), though its canvas is drawn and answers input.
+async function waitForChange(page, target, { tries = 6, gapMs = 2000, between, shotMs = 15000, cdp = false } = {}) {
+  const cdpClip = async () => {
+    const b = await target.boundingBox();
+    if (!b) fail('canvas has no box');
+    return cdpShot(page, { x: b.x, y: b.y, width: b.width, height: b.height, scale: 1 });
+  };
+  const shot = async () => hash(cdp && target ? await Promise.race([cdpClip(), sleep(shotMs).then(() => fail(`CDP capture took over ${shotMs} ms`))])
+    : target ? await target.screenshot({ timeout: shotMs }) : await page.screenshot());
   const first = await shot();
   for (let i = 0; i < tries; i++) {
     if (between) await between(i);
@@ -238,6 +247,7 @@ const CHECKS = {
     ctx.assertNoFatal();
     const changed = await waitForChange(page, canvas, {
       tries: 8,
+      shotMs: game.shotTimeoutMs,
       between: async (i) => {
         const b = await canvas.boundingBox();
         if (b) {
@@ -276,11 +286,14 @@ const CHECKS = {
     const changed = await waitForChange(page, canvas, {
       tries: 6,
       shotMs: game.shotTimeoutMs,
+      cdp: game.cdpShot === true,
       between: async (i) => {
         if (game.clickCanvas) {
           const b = await canvas.boundingBox();
-          // walk the 3x3 grid's cells so a taken cell does not stall us
-          const cx = [0.5, 0.17, 0.83, 0.17, 0.83, 0.5][i % 6], cy = [0.5, 0.17, 0.17, 0.83, 0.83, 0.17][i % 6];
+          // walk the 3x3 grid's cells so a taken cell does not stall us; a game
+          // whose controls sit elsewhere names its own `clickPoints` (fractions)
+          const pts = game.clickPoints || [[0.5, 0.5], [0.17, 0.17], [0.83, 0.17], [0.17, 0.83], [0.83, 0.83], [0.5, 0.17]];
+          const [cx, cy] = pts[i % pts.length];
           if (b) {
             const x = b.x + b.width * cx, y = b.y + b.height * cy;
             if (ctx.touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
@@ -321,7 +334,13 @@ const CHECKS = {
     await goto(page, game.url);
     const squares = page.locator('button.square');
     await squares.first().waitFor({ timeout: 30000 }).catch(() => fail('board never rendered'));
-    for (const i of [0, 3, 1, 4, 2]) await tap(ctx, squares.nth(i));
+    // The 3D board (2026-11) loads over the 2D squares a few seconds in, and its
+    // cells are not where the squares are: a real click stops reaching them
+    // halfway through a game. Let it finish loading, then click the squares
+    // themselves, which still drives the game's own move and win logic.
+    await until(() => page.evaluate(() => !/Loading the 3D board/.test(document.body.innerText)), 60000,
+      'the 3D board never finished loading', 1000).catch((e) => ctx.note(e.message));
+    for (const i of [0, 3, 1, 4, 2]) await squares.nth(i).dispatchEvent('click');
     await until(() => page.evaluate(() => /winner:?\s*X/i.test(document.body.innerText)), 10000, 'no "Winner: X" after a winning line');
     ctx.assertNoFatal();
   },
@@ -548,7 +567,7 @@ async function portalCheck(browser, expected) {
     await tiles.first().waitFor({ timeout: 30000 }).catch(() => fail('no game tiles rendered'));
     await sleep(1000);
     const n = await tiles.count();
-    if (n !== expected) fail(`${n} tiles shown, expected ${expected} (registry games + link-outs)`);
+    if (n !== expected) fail(`${n} tiles shown, expected ${expected} (registry games - portal.hidden + link-outs)`);
   };
   return runCheck(browser, game, 'desktop');
 }
@@ -681,8 +700,14 @@ function gameList(registry, config) {
   // site, say): checked like a link-out, never counted as a portal tile.
   for (const [slug, s] of Object.entries(config.sites || {})) games.push({ slug, aliases: [], ...config.defaults, ...s });
   for (const g of games) g.timeoutMs = g.timeoutMs || config.defaults.timeoutMs;
-  const expectedTiles = registry.length + linkouts.length;
-  const stale = Object.keys(config.games).filter((s) => !registry.some((g) => g.slug === s));
+  // Registry games the portal deliberately does not show (yet): still checked
+  // as games, but not counted as tiles. A hidden slug that left the registry
+  // is reported so the list does not go stale.
+  const hidden = (config.portal && config.portal.hidden) || [];
+  const shown = registry.filter((g) => !hidden.includes(g.slug));
+  const expectedTiles = shown.length + linkouts.length;
+  const stale = Object.keys(config.games).filter((s) => !registry.some((g) => g.slug === s))
+    .concat(hidden.filter((s) => !registry.some((g) => g.slug === s)).map((s) => `${s} (portal.hidden)`));
   return { games, expectedTiles, promoted, stale };
 }
 
