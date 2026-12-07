@@ -2,7 +2,7 @@
   "portal": {
     "url": "https://danielstephenson.dev/play",
     "tileSelector": "#games [data-testid=catalogue-tile]",
-    "hidden": ["coastline", "inkling", "tapeworks"]
+    "hidden": ["inkling", "mycelium", "tapeworks"]
   },
   "registry": "https://play.danielstephenson.dev/api/games",
   "health": "https://api.play.danielstephenson.dev/healthz",
@@ -69,7 +69,17 @@
     "sisyphus":       { "type": "strata", "timeoutMs": 120000, "hook": "window.sisyphus.status()", "advance": "tick" },
     "steading":       { "type": "strata", "timeoutMs": 120000, "hook": "window.steading.status()", "advance": "tick" },
     "viron-strata":   { "type": "strata", "timeoutMs": 120000, "hook": "window.vironStrata.status()", "advance": "requests" },
-    "primordial-rise": { "type": "strata", "timeoutMs": 120000, "canvas": "#view", "ready": "!!window.__pr && !document.getElementById('retry').disabled", "act": "document.getElementById('title-signin').click()", "hook": "JSON.stringify({signIn: !document.getElementById('login').hidden, serverUp: !document.getElementById('login').classList.contains('down')})", "hookExpect": { "signIn": true, "serverUp": true } }
+    "primordial-rise": { "type": "strata", "timeoutMs": 120000, "canvas": "#view", "ready": "!!window.__pr && !document.getElementById('retry').disabled", "act": "document.getElementById('title-signin').click()", "hook": "JSON.stringify({signIn: !document.getElementById('login').hidden, serverUp: !document.getElementById('login').classList.contains('down')})", "hookExpect": { "signIn": true, "serverUp": true } },
+
+    "inkling": { "type": "strata", "timeoutMs": 150000, "canvas": "#view", "act": "document.querySelector('#begin').click()", "hook": "JSON.stringify({started: !document.querySelector('#begin').getClientRects().length})", "hookExpect": { "started": true } },
+    "tangle": { "type": "strata", "timeoutMs": 150000, "canvas": "#view", "act": "document.querySelector('#begin').click()", "hook": "JSON.stringify({started: !document.querySelector('#begin').getClientRects().length})", "hookExpect": { "started": true } },
+    "tapeworks": { "type": "strata", "timeoutMs": 150000, "canvas": "#view", "act": "document.querySelector('#begin').click()", "hook": "JSON.stringify({started: !document.querySelector('#begin').getClientRects().length})", "hookExpect": { "started": true } },
+    "mycelium": { "type": "strata", "timeoutMs": 150000, "canvas": "#view", "act": "document.querySelector('#begin').click()", "hook": "JSON.stringify({started: !document.querySelector('#begin').getClientRects().length})", "hookExpect": { "started": true } },
+    "coastline": { "type": "strata", "timeoutMs": 150000, "canvas": "#island", "act": "document.querySelector('button').click()", "hook": "JSON.stringify({started: !document.querySelector('button').getClientRects().length})", "hookExpect": { "started": true } },
+    "frozen-star": { "type": "page", "timeoutMs": 150000, "expect": "Wake up", "click": "button:has-text('Chapters')", "clickExpect": "The story ahead" },
+    "glomus": { "type": "canvas", "canvas": "#map" },
+    "casework": { "type": "page", "expect": "Night shift", "click": "text=Night shift", "clickExpect": "Lab budget" },
+    "tugline": { "type": "page", "timeoutMs": 150000, "expect": "Sandbox", "click": "#start-sandbox", "clickExpect": "Sandbox: swing" }
   },
   "linkouts": {
     "barony": { "title": "Barony", "url": "https://barony.preponderous.org", "type": "page", "expect": "Log In" }
