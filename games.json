@@ -79,7 +79,8 @@
     "frozen-star": { "type": "page", "timeoutMs": 150000, "expect": "Wake up", "click": "button:has-text('Chapters')", "clickExpect": "The story ahead" },
     "glomus": { "type": "canvas", "canvas": "#map" },
     "casework": { "type": "page", "expect": "Night shift", "click": "text=Night shift", "clickExpect": "Lab budget" },
-    "tugline": { "type": "page", "timeoutMs": 150000, "expect": "Sandbox", "click": "#start-sandbox", "clickExpect": "Sandbox: swing" }
+    "tugline": { "type": "page", "timeoutMs": 150000, "expect": "Sandbox", "click": "#start-sandbox", "clickExpect": "Sandbox: swing" },
+    "forward-two": { "type": "strata", "timeoutMs": 240000, "path": "?world=tiny&detail=0&quality=0&nosave=1&server=off", "canvas": "#view", "ready": "!!window.__f2", "hook": "JSON.stringify({booted: !!window.__f2})", "hookExpect": { "booted": true } }
   },
   "linkouts": {
     "barony": { "title": "Barony", "url": "https://barony.preponderous.org", "type": "page", "expect": "Log In" }
