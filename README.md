@@ -151,7 +151,7 @@ A run can also be started by hand from the Actions tab (**Run workflow**), optio
 
 ## Portal tile count and the red issue
 
-The portal check expects one tile per registry game plus one per link-out, minus the slugs in `portal.hidden` in `games.json`: registry games the portal does not show yet (on 2026-12-06: inkling, mycelium and tapeworks, which have no tile on danielstephenson.dev). Hidden games are still checked as games. A hidden slug that leaves the registry is printed as stale, so the list does not outlive its reason; take a slug out of it once the portal shows the game.
+The portal check expects one tile per registry game plus one per link-out, minus the slugs in `portal.hidden` in `games.json`: registry games the portal does not show yet (on 2026-12-06: mycelium, which has no tile on danielstephenson.dev). Hidden games are still checked as games. A hidden slug that leaves the registry is printed as stale, so the list does not outlive its reason; take a slug out of it once the portal shows the game.
 
 After two red nights in a row, `watch.yml` opens one issue labelled `watch-red` (or comments on the open one), listing each failing check and the date it started failing; the first green full run on main closes it. `scripts/red-issue.js` makes that decision from the previous and current `state.json`.
 
