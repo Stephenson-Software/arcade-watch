@@ -59,7 +59,7 @@ function validate(config) {
     if ('timeoutMs' in g && (!Number.isFinite(g.timeoutMs) || g.timeoutMs <= 5000)) err(`${where}: timeoutMs must be a number above 5000`);
     for (const k of ['settleMs', 'holdMs', 'shotTimeoutMs', 'minFrames', 'framesWithinMs', 'minStddev']) if (k in g && !Number.isFinite(g[k])) err(`${where}: ${k} must be a number`);
     for (const k of ['keys', 'ignore', 'fatal']) if (k in g && !isStrList(g[k])) err(`${where}: ${k} must be a list of strings`);
-    for (const k of ['line', 'expect', 'input', 'terminal', 'canvas', 'readySelector', 'errorSelector', 'path', 'ready', 'hook', 'advance', 'act']) if (k in g && typeof g[k] !== 'string') err(`${where}: ${k} must be a string`);
+    for (const k of ['line', 'expect', 'input', 'terminal', 'canvas', 'readySelector', 'errorSelector', 'path', 'ready', 'hook', 'advance', 'act', 'click', 'clickExpect']) if (k in g && typeof g[k] !== 'string') err(`${where}: ${k} must be a string`);
     // watch.js reads `game.terminal || '#terminal'`, so a blank value would watch
     // the default element instead of failing.
     if (typeof g.terminal === 'string' && !g.terminal.trim()) err(`${where}: terminal must not be blank`);
@@ -67,6 +67,7 @@ function validate(config) {
     if (('advance' in g || 'hookExpect' in g || 'act' in g) && !('hook' in g)) err(`${where}: advance, hookExpect and act need a hook`);
     if ('clickCanvas' in g && typeof g.clickCanvas !== 'boolean') err(`${where}: clickCanvas must be true or false`);
     if ('clickPoints' in g && !(Array.isArray(g.clickPoints) && g.clickPoints.length && g.clickPoints.every((pt) => Array.isArray(pt) && pt.length === 2 && pt.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)))) err(`${where}: clickPoints must be a non-empty list of [x, y] fractions between 0 and 1`);
+    if (('click' in g) !== ('clickExpect' in g)) err(`${where}: click and clickExpect go together`);
     if ('cdpShot' in g && typeof g.cdpShot !== 'boolean') err(`${where}: cdpShot must be true or false`);
     if ('clickPoints' in g && g.clickCanvas !== true) err(`${where}: clickPoints needs clickCanvas: true`);
     // Fields a check cannot run without. A cheerpj check with no `expect`, or an
@@ -114,6 +115,8 @@ const BAD = [
   ['timeoutMs too low', { games: { x: { type: 'tak', timeoutMs: 5000 } } }, 'games.x: timeoutMs must be a number above 5000'],
   ['keys not a list', { games: { x: { type: 'emscripten', keys: 'ArrowUp' } } }, 'games.x: keys must be a list of strings'],
   ['clickCanvas as a string', { games: { x: { type: 'emscripten', clickCanvas: 'true' } } }, 'games.x: clickCanvas must be true or false'],
+  ['click without clickExpect', { games: { x: { type: 'page', click: '#go' } } }, 'games.x: click and clickExpect go together'],
+  ['clickExpect without click', { games: { x: { type: 'page', clickExpect: 'Go' } } }, 'games.x: click and clickExpect go together'],
   ['clickPoints out of range', { games: { x: { type: 'emscripten', clickCanvas: true, clickPoints: [[0.5, 1.5]] } } }, 'games.x: clickPoints must be a non-empty list of [x, y] fractions between 0 and 1'],
   ['clickPoints without clickCanvas', { games: { x: { type: 'emscripten', clickPoints: [[0.5, 0.5]] } } }, 'games.x: clickPoints needs clickCanvas: true'],
   ['portal.hidden not a list', { portal: { url: 'https://x.dev', tileSelector: '.t', hidden: 'a' } }, 'portal.hidden: must be a list of slugs'],
