@@ -2,7 +2,7 @@
   "portal": {
     "url": "https://danielstephenson.dev/play",
     "tileSelector": "#games [data-testid=catalogue-tile]",
-    "hidden": ["inkling", "mycelium", "tapeworks"]
+    "hidden": ["mycelium"]
   },
   "registry": "https://play.danielstephenson.dev/api/games",
   "health": "https://api.play.danielstephenson.dev/healthz",
