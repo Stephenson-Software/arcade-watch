@@ -409,6 +409,19 @@ const CHECKS = {
       try { await page.evaluate(game.act); } catch (e) { fail(`act ${game.act} threw: ${String(e.message || e).split('\n')[0]}`); }
       ctx.note(`act: ${game.act}`);
     }
+    // Real key presses through the page's own handler. What they should change
+    // must not already be so, or a page that ignores input would pass.
+    if (game.keys) {
+      for (const [k, v] of Object.entries(game.hookExpect || {})) {
+        if (JSON.stringify(hook0[k]) === JSON.stringify(v)) fail(`hook ${k} was already ${JSON.stringify(v)} before any key`);
+      }
+      for (const k of game.keys) await page.keyboard.press(k);
+      ctx.note(`keys: ${game.keys.join(' ')}`);
+      await until(async () => {
+        const h = await readHook(page, game);
+        return Object.entries(game.hookExpect || {}).every(([k, v]) => JSON.stringify(h[k]) === JSON.stringify(v));
+      }, 30000, `${game.keys.join(' ')} did not bring the hook to ${JSON.stringify(game.hookExpect)}`, 1000);
+    }
     const b = await until(async () => {
       ctx.assertNoFatal();
       const p = await probe();
