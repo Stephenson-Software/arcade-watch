@@ -603,13 +603,15 @@ async function fetchRegistry(url, { tries = 4, waitMs = 15000 } = {}) {
 }
 
 // Cheap HTTP checks: the API health endpoint and every alias host.
-async function httpCheck(id, title, url) {
+// `lands`, when given, is the address the redirects must end at.
+async function httpCheck(id, title, url, lands) {
   let lastErr;
   for (let n = 1; n <= 2; n++) {
     try {
       const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'arcade-watch-monitor' } });
-      if (r.ok) { console.log(`PASS ${id}`); return { id, slug: id, title, profile: 'http', type: 'http', url, ok: true, retried: n > 1 }; }
-      lastErr = `HTTP ${r.status}`;
+      const strayed = r.ok && lands && r.url.replace(/\/$/, '') !== lands.replace(/\/$/, '');
+      if (r.ok && !strayed) { console.log(`PASS ${id}`); return { id, slug: id, title, profile: 'http', type: 'http', url, ok: true, retried: n > 1 }; }
+      lastErr = strayed ? `landed on ${r.url}, expected ${lands}` : `HTTP ${r.status}`;
     } catch (e) { lastErr = String(e.message || e); }
     await sleep(3000);
   }
@@ -792,6 +794,8 @@ async function main() {
   const results = [];
   if (!only) {
     results.push(await httpCheck('api-healthz', 'api.play healthz', CONFIG.health));
+    // One game list: the arcade's front page sends visitors to the portal's.
+    results.push(await httpCheck('front-redirect', 'play. front page', new URL('/', CONFIG.registry).href, CONFIG.portal.url));
     results.push(await portalCheck(browser, expectedTiles));
     for (const g of selected) for (const a of g.aliases) results.push(await httpCheck(`alias:${a}`, `${g.title} alias ${a}`, `https://${a}/`));
   }
