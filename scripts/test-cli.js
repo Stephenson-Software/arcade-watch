@@ -16,7 +16,7 @@ const { devices } = require('playwright');
 
 const root = path.join(__dirname, '..');
 const zlib = require('zlib');
-const { PROFILES, UsageError, selectGames, parseProfiles, gameList, summarize, nextState, stepSummary, alertText, decodePng, pixelStats } = require(path.join(root, 'watch.js'));
+const { PROFILES, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, decodePng, pixelStats } = require(path.join(root, 'watch.js'));
 
 const failures = [];
 let passed = 0;
@@ -291,6 +291,24 @@ function runWatch(args, env) {
   await test('pixelStats: colours within the same 8-level step count as one', () => {
     assert.strictEqual(pixelStats(pic(3, 0, 0, 0, 7, 7, 7)).colours, 1);
     assert.strictEqual(pixelStats(pic(3, 0, 0, 0, 8, 0, 0)).colours, 2);
+  });
+
+  // The game list is retried, and a registry that stays down still throws.
+  await test('fetchRegistry: a passing failure is retried; a lasting one is thrown', async () => {
+    let hits = 0, failFirst = 2;
+    const flaky = http.createServer((req, res) => { res.statusCode = ++hits > failFirst ? 200 : 503; res.end(JSON.stringify(registry)); });
+    await new Promise((r) => flaky.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${flaky.address().port}/api/games`;
+    try {
+      assert.deepStrictEqual(await fetchRegistry(url, { waitMs: 10 }), registry);
+      assert.strictEqual(hits, 3);
+      hits = 0; failFirst = 99;
+      await assert.rejects(fetchRegistry(url, { waitMs: 10 }), /HTTP 503/);
+      assert.strictEqual(hits, 4);
+    } finally {
+      flaky.closeAllConnections();
+      flaky.close();
+    }
   });
 
   // End to end: the real CLI exits non-zero, names the slug, posts nothing.

@@ -85,7 +85,14 @@ async function waitForChange(page, target, { tries = 6, gapMs = 2000, between, s
     if (!b) fail('canvas has no box');
     return cdpShot(page, { x: b.x, y: b.y, width: b.width, height: b.height, scale: 1 });
   };
-  const shot = async () => hash(cdp && target ? await Promise.race([cdpClip(), sleep(shotMs).then(() => fail(`CDP capture took over ${shotMs} ms`))])
+  // The limit's timer is cleared, or each capture would hold the process open
+  // for up to shotMs after the run is done.
+  const boundedCdpClip = async () => {
+    let timer;
+    const late = new Promise((_, rej) => { timer = setTimeout(() => rej(new CheckError(`CDP capture took over ${shotMs} ms`)), shotMs); });
+    try { return await Promise.race([cdpClip(), late]); } finally { clearTimeout(timer); }
+  };
+  const shot = async () => hash(cdp && target ? await boundedCdpClip()
     : target ? await target.screenshot({ timeout: shotMs }) : await page.screenshot());
   const first = await shot();
   for (let i = 0; i < tries; i++) {
@@ -248,6 +255,7 @@ const CHECKS = {
     const changed = await waitForChange(page, canvas, {
       tries: 8,
       shotMs: game.shotTimeoutMs,
+      cdp: game.cdpShot === true,
       between: async (i) => {
         const b = await canvas.boundingBox();
         if (b) {
@@ -451,6 +459,13 @@ const CHECKS = {
       // first waits for stable frames, which a game drawing 3D behind its menu
       // in software (CI has no GPU) can take over 30 s to give.
       await target.evaluate((e) => e.scrollIntoView({ block: 'center' }), undefined, { timeout: 60000 });
+      // The element can exist while something still lies over it (a loading
+      // overlay, a menu fading in), and a click then goes nowhere. Wait until
+      // the element is what its own middle hits.
+      await until(() => target.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }, undefined, { timeout: 5000 }), 30000, `${game.click} stayed covered by something else, so it cannot be clicked`);
       const b = await target.boundingBox();
       if (!b) fail(`nothing to click at ${game.click}`);
       const x = b.x + b.width / 2, y = b.y + b.height / 2;
@@ -558,6 +573,20 @@ async function fetchJson(url) {
   const r = await fetch(url, { headers: { 'user-agent': 'arcade-watch (+https://github.com/Stephenson-Software/arcade-watch)' } });
   if (!r.ok) throw new Error(`HTTP ${r.status} from ${url}`);
   return r.json();
+}
+
+// The game list: without it nothing can be checked, so one connect timeout must
+// not end the night (2026-12-18). A registry that stays unreachable still throws.
+async function fetchRegistry(url, { tries = 4, waitMs = 15000 } = {}) {
+  for (let n = 1; ; n++) {
+    try {
+      return await fetchJson(url);
+    } catch (e) {
+      if (n >= tries) throw e;
+      console.log(`  retry registry: ${String((e.cause && e.cause.message) || e.message || e)}`);
+      await sleep(waitMs);
+    }
+  }
 }
 
 // Cheap HTTP checks: the API health endpoint and every alias host.
@@ -735,7 +764,7 @@ async function main() {
   const only = onlyArg !== undefined ? onlyArg.split(',').map((s) => s.trim()).filter(Boolean) : null;
   const profiles = parseProfiles(arg('profiles'));
 
-  const registry = (await fetchJson(CONFIG.registry)).games;
+  const registry = (await fetchRegistry(CONFIG.registry)).games;
   const { games, expectedTiles, promoted, stale } = gameList(registry, CONFIG);
   if (promoted.length) console.log(`note: link-outs now in the registry (move them under games): ${promoted.join(', ')}`);
   if (stale.length) console.log(`note: in games.json but not in the registry: ${stale.join(', ')}`);
@@ -782,7 +811,7 @@ async function main() {
 }
 
 if (require.main !== module) {
-  module.exports = { PROFILES, UA_SUFFIX, UsageError, selectGames, parseProfiles, gameList, summarize, nextState, stepSummary, alertText, decodePng, pixelStats };
+  module.exports = { PROFILES, UA_SUFFIX, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, decodePng, pixelStats };
 } else main().catch(async (e) => {
   if (e instanceof UsageError) {
     console.error(`arcade-watch: ${e.message}`);
