@@ -34,9 +34,9 @@
     "mimicking-animation": { "type": "tak-output", "expect": "/\\|\\\\[\\s\\S]*The game has ended" },
 
     "rock-paper-scissors": { "type": "pygbag", "timeoutMs": 150000 },
-    "ophidian":            { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000 },
-    "apex":                { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000 },
-    "tic-tak-toe":         { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000 },
+    "ophidian":            { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000, "cdpShot": true },
+    "apex":                { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000, "cdpShot": true },
+    "tic-tak-toe":         { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000, "cdpShot": true },
 
     "frog-hopper":     { "type": "emscripten", "keys": ["ArrowUp", "ArrowLeft", "ArrowUp"], "holdMs": 250 },
     "tic-tac-toe-sdl": { "type": "emscripten", "clickCanvas": true, "cdpShot": true },
