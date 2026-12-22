@@ -34,9 +34,9 @@
     "mimicking-animation": { "type": "tak-output", "expect": "/\\|\\\\[\\s\\S]*The game has ended" },
 
     "rock-paper-scissors": { "type": "pygbag", "timeoutMs": 150000 },
-    "ophidian":            { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000 },
-    "apex":                { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000 },
-    "tic-tak-toe":         { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000 },
+    "ophidian":            { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000, "cdpShot": true },
+    "apex":                { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000, "cdpShot": true },
+    "tic-tak-toe":         { "type": "pygbag", "timeoutMs": 240000, "shotTimeoutMs": 60000, "cdpShot": true },
 
     "frog-hopper":     { "type": "emscripten", "keys": ["ArrowUp", "ArrowLeft", "ArrowUp"], "holdMs": 250 },
     "tic-tac-toe-sdl": { "type": "emscripten", "clickCanvas": true, "cdpShot": true },
@@ -80,6 +80,7 @@
     "glomus": { "type": "canvas", "canvas": "#map" },
     "casework": { "type": "page", "expect": "Night shift", "click": "text=Night shift", "clickExpect": "Lab budget" },
     "tugline": { "type": "page", "timeoutMs": 150000, "expect": "Sandbox", "click": "#start-sandbox", "clickExpect": "Sandbox: swing" },
+    "p32": { "type": "strata", "timeoutMs": 150000, "ready": "!!window.p32viz", "hook": "(() => { const { core, viz } = window.p32viz; const at = core.p32_alloc(64); core.viz_get(viz, at); const running = new Int32Array(core.memory.buffer, at, 2)[1]; core.p32_release(at, 64); return { running }; })()", "keys": ["F5"], "hookExpect": { "running": 0 } },
     "forward-two": { "type": "strata", "timeoutMs": 240000, "path": "?world=tiny&detail=0&quality=0&nosave=1&server=off", "canvas": "#view", "ready": "!!window.__f2", "hook": "JSON.stringify({booted: !!window.__f2})", "hookExpect": { "booted": true } }
   },
   "linkouts": {

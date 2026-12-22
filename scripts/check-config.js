@@ -65,6 +65,7 @@ function validate(config) {
     if (typeof g.terminal === 'string' && !g.terminal.trim()) err(`${where}: terminal must not be blank`);
     if ('hookExpect' in g && (!g.hookExpect || typeof g.hookExpect !== 'object' || Array.isArray(g.hookExpect))) err(`${where}: hookExpect must be an object of field: value`);
     if (('advance' in g || 'hookExpect' in g || 'act' in g) && !('hook' in g)) err(`${where}: advance, hookExpect and act need a hook`);
+    if (g.type === 'strata' && 'keys' in g && !('hook' in g && g.hookExpect && Object.keys(g.hookExpect).length)) err(`${where}: keys on a strata check need a hook and a hookExpect they bring about`);
     if ('clickCanvas' in g && typeof g.clickCanvas !== 'boolean') err(`${where}: clickCanvas must be true or false`);
     if ('clickPoints' in g && !(Array.isArray(g.clickPoints) && g.clickPoints.length && g.clickPoints.every((pt) => Array.isArray(pt) && pt.length === 2 && pt.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)))) err(`${where}: clickPoints must be a non-empty list of [x, y] fractions between 0 and 1`);
     if (('click' in g) !== ('clickExpect' in g)) err(`${where}: click and clickExpect go together`);
@@ -113,6 +114,7 @@ const BAD = [
   ['tak-output with bad expect', { games: { x: { type: 'tak-output', expect: '(' } } }, 'games.x: expect is not a valid regular expression'],
   ['hookExpect as a list', { games: { x: { type: 'strata', hook: 'h()', hookExpect: [] } } }, 'games.x: hookExpect must be an object'],
   ['timeoutMs too low', { games: { x: { type: 'tak', timeoutMs: 5000 } } }, 'games.x: timeoutMs must be a number above 5000'],
+  ['strata keys without hookExpect', { games: { x: { type: 'strata', hook: 'h()', keys: ['F5'] } } }, 'games.x: keys on a strata check need a hook'],
   ['keys not a list', { games: { x: { type: 'emscripten', keys: 'ArrowUp' } } }, 'games.x: keys must be a list of strings'],
   ['clickCanvas as a string', { games: { x: { type: 'emscripten', clickCanvas: 'true' } } }, 'games.x: clickCanvas must be true or false'],
   ['click without clickExpect', { games: { x: { type: 'page', click: '#go' } } }, 'games.x: click and clickExpect go together'],
