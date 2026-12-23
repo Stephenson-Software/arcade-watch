@@ -16,7 +16,7 @@ const { devices } = require('playwright');
 
 const root = path.join(__dirname, '..');
 const zlib = require('zlib');
-const { PROFILES, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, decodePng, pixelStats } = require(path.join(root, 'watch.js'));
+const { PROFILES, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, layoutWarnings, decodePng, pixelStats } = require(path.join(root, 'watch.js'));
 
 const failures = [];
 let passed = 0;
@@ -212,9 +212,20 @@ function runWatch(args, env) {
     assert.strictEqual(lines[0], '## arcade-watch: all games healthy');
     assert.strictEqual(lines[2], '2 checks in 12s, 2026-11-12T04:00:00.000Z.');
     assert.deepStrictEqual(lines.slice(4, 7), ['| Game | Type | Desktop | iPhone 13 |', '|---|---|---|---|', '| [Tidewater](https://x/tidewater) | emscripten | PASS | PASS |']);
-    assert.ok(md.endsWith('\n\nScreenshots: the `screenshots` artifact of this run.\n'), JSON.stringify(md.slice(-80)));
+    assert.ok(md.endsWith('\n\nScreenshots: the `screenshots` artifact of this run; `_all-phones.jpg` has every phone on one picture.\n'), JSON.stringify(md.slice(-80)));
     assert.doesNotMatch(md, /Recovered|Not in games\.json|<details>/);
   });
+  await test('layout warnings: what the probe found, the width on a phone only, and nothing without an answer', () => {
+    assert.deepStrictEqual(layoutWarnings({ covered: '"Casework"', wide: 12 }, true), ['arcade\'s link covers "Casework"', 'the page is 12 px wider than the phone']);
+    assert.deepStrictEqual(layoutWarnings({ covered: '', wide: 12 }, false), []);
+    assert.deepStrictEqual(layoutWarnings(undefined, true), []);
+  });
+  await test('stepSummary: layout warnings are listed and do not count as failing', () => {
+    const r = { id: 'a@iphone', slug: 'a', title: 'A', type: 'page', url: 'https://a.example/', profile: 'iphone', ok: true, warnings: ['arcade\'s link covers "A"'] };
+    const md = stepSummary([r], summarize([r], {}, {}), { ms: 1000, when: 'now' });
+    assert.match(md, /all games healthy[^]*Layout, for a look \(not failures\):\n\n- a@iphone: arcade's link covers "A"\n/);
+  });
+
   await test('stepSummary: one row per game with retry, FAIL (pipes escaped) and missing-profile cells', () => {
     const results = [
       row('tidewater', 'desktop', { retried: true }), row('tidewater', 'iphone', { ok: false, error: 'a | b' }),

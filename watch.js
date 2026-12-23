@@ -103,10 +103,21 @@ async function waitForChange(page, target, { tries = 6, gapMs = 2000, between, s
   return false;
 }
 
+// What the layout probe saw on each page's opening screen, before any press.
+const openingLayouts = new WeakMap();
+
+async function readOpeningLayout(page) {
+  // The first press takes arcade's link away, and may lead to another page.
+  await page.waitForFunction(() => !window.__arcadeWatchLayout || window.__arcadeWatchLayout.link, undefined, { timeout: 4000 }).catch(() => {});
+  const layout = await Promise.race([page.evaluate(() => window.__arcadeWatchLayout), sleep(5000)]).catch(() => undefined);
+  if (layout) openingLayouts.set(page, layout);
+}
+
 async function goto(page, url) {
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (!res) fail(`no response from ${url}`);
   if (res.status() >= 400) fail(`HTTP ${res.status()} from ${url}`);
+  await readOpeningLayout(page);
   return res;
 }
 
@@ -133,6 +144,50 @@ function strataProbe() {
     const f = WebAssembly[m];
     if (f) WebAssembly[m] = function () { const p = f.apply(this, arguments); p.then(() => { st.wasm++; }, () => {}); return p; };
   }
+}
+
+// ---------------------------------------------------------------- layout helpers
+
+// Runs in the page before any of its scripts: until the first press, looks for
+// arcade's own link (data-arcade-back, gone at that press) over a control or
+// over large words, such as the game's name, and for a page wider than a phone.
+// An untouched game's own layout is not judged. Reported, never a failure.
+function layoutProbe() {
+  if (window.top !== window) return;
+  const found = window.__arcadeWatchLayout = { covered: '', wide: 0, link: false };
+  const LARGE = 22; // px: a title, not a line of help
+  const meets = (a, b) => a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const seen = (el) => (el.checkVisibility ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true);
+  const look = () => {
+    if (!document.body) return;
+    const wide = document.documentElement.scrollWidth - window.innerWidth;
+    found.wide = wide > 1 ? wide : 0;
+    const link = [...document.querySelectorAll('[data-arcade-back]')].find((a) => getComputedStyle(a).position === 'fixed' && seen(a));
+    found.covered = '';
+    if (document.querySelector('[data-arcade-back]')) found.link = !link || getComputedStyle(link).visibility === 'visible';
+    if (!link) return;
+    const box = link.getBoundingClientRect();
+    for (const el of document.querySelectorAll('a,button,input,select,textarea,[role=button]')) {
+      if (el !== link && meets(el.getBoundingClientRect(), box) && seen(el)) { found.covered = `the control "${(el.innerText || el.id || el.tagName).trim().slice(0, 40)}"`; return; }
+    }
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let n = words.nextNode(); n; n = words.nextNode()) {
+      const el = n.parentElement;
+      if (!n.data.trim() || link.contains(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || parseFloat(getComputedStyle(el).fontSize) < LARGE) continue;
+      range.selectNodeContents(n);
+      if ([...range.getClientRects()].some((r) => meets(r, box)) && seen(el)) { found.covered = `"${n.data.trim().slice(0, 40)}"`; return; }
+    }
+  };
+  const timer = setInterval(() => { try { look(); } catch (e) { /* the next look may do */ } }, 250);
+  for (const name of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(name, () => clearInterval(timer), { capture: true, once: true, passive: true });
+}
+
+function layoutWarnings(found, touch) {
+  const warnings = [];
+  if (found && found.covered) warnings.push(`arcade's link covers ${found.covered}`);
+  if (found && touch && found.wide) warnings.push(`the page is ${found.wide} px wider than the phone`);
+  return warnings;
 }
 
 // A screenshot straight from CDP: unlike page.screenshot it does not wait for
@@ -509,6 +564,7 @@ async function attempt(browser, game, profile) {
   const notes = [];
   const fatal = compile(game.fatal || CONFIG.defaults.fatal).concat(game.type === 'strata' ? STRATA_FATAL : []);
   const badResponses = [];
+  if (game.type !== 'portal') await page.addInitScript(layoutProbe);
   if (game.type === 'strata') {
     await page.addInitScript(strataProbe);
     // A stalled load is easier to read with the requests that went wrong.
@@ -557,6 +613,7 @@ async function runCheck(browser, game, profile) {
     if (game.type === 'strata') {
       await Promise.race([cdpShot(r.page).then((b) => fs.writeFileSync(shot, b)), sleep(15000)]).catch(() => {});
     } else await r.page.screenshot({ path: shot, timeout: 10000 }).catch(() => {});
+    r.warnings = layoutWarnings(openingLayouts.get(r.page), !!PROFILES[profile].hasTouch);
     await r.context.close().catch(() => {});
     tries.push(r.ok ? 'pass' : r.error);
     if (r.ok) break;
@@ -565,12 +622,28 @@ async function runCheck(browser, game, profile) {
   const res = {
     id, slug: game.slug, title: game.title, profile, type: game.type, url: game.url,
     ok: r.ok, error: r.ok ? undefined : r.error, retried: tries.length > 1, tries,
-    ms: r.ms, notes: r.notes, errors: r.errors.slice(0, 5),
+    ms: r.ms, notes: r.notes, warnings: r.warnings, errors: r.errors.slice(0, 5),
     screenshot: path.relative(OUT_DIR, shot),
     unconfigured: !!game.unconfigured,
   };
   console.log(`${res.ok ? 'PASS' : 'FAIL'} ${id} (${(r.ms / 1000).toFixed(1)}s)${res.retried ? ' [retried]' : ''}${res.ok ? '' : ' - ' + res.error}`);
+  for (const w of res.warnings) console.log(`  layout ${id}: ${w}`);
   return res;
+}
+
+// Every phone screenshot of the run on one picture, for a look by eye.
+async function contactSheet(browser, results) {
+  const shots = results.filter((r) => r.profile === 'iphone' && r.screenshot && fs.existsSync(path.join(OUT_DIR, r.screenshot)))
+    .sort((a, b) => a.slug.localeCompare(b.slug));
+  if (!shots.length) return;
+  const cells = shots.map((r) => `<figure><figcaption>${r.slug}${r.ok ? '' : ' (FAIL)'}</figcaption><img src="data:image/png;base64,${fs.readFileSync(path.join(OUT_DIR, r.screenshot)).toString('base64')}"></figure>`);
+  const page = await browser.newPage({ viewport: { width: 1640, height: 900 } });
+  try {
+    await page.setContent(`<style>body{margin:10px;display:flex;flex-wrap:wrap;gap:12px;background:#fff;font:12px sans-serif}figure{margin:0;width:150px}img{width:150px;display:block}</style>${cells.join('')}`);
+    await page.screenshot({ path: path.join(SHOTS, '_all-phones.jpg'), fullPage: true, type: 'jpeg', quality: 80, timeout: 30000 });
+  } finally {
+    await page.close().catch(() => {});
+  }
 }
 
 async function pool(items, n, fn) {
@@ -700,7 +773,12 @@ function stepSummary(results, s, meta) {
     for (const r of noisy) lines.push(`- ${r.id}: ${r.errors.map((e) => '`' + e.text.replace(/`/g, "'").slice(0, 120) + '`').join(', ')}`);
     lines.push('', '</details>');
   }
-  lines.push('', 'Screenshots: the `screenshots` artifact of this run.');
+  const layout = results.filter((r) => r.warnings && r.warnings.length);
+  if (layout.length) {
+    lines.push('', 'Layout, for a look (not failures):', '');
+    for (const r of layout) lines.push(`- ${r.id}: ${r.warnings.join('; ')}`);
+  }
+  lines.push('', 'Screenshots: the `screenshots` artifact of this run; `_all-phones.jpg` has every phone on one picture.');
   return lines.join('\n') + '\n';
 }
 
@@ -807,6 +885,7 @@ async function main() {
   const run = ([g, p]) => runCheck(browser, g, p);
   const lanes = await Promise.all([pool(otherJobs, CONCURRENCY, run), pool(strataJobs, STRATA_CONCURRENCY, run)]);
   results.push(...lanes.flat());
+  await contactSheet(browser, results).catch((e) => console.log(`no contact sheet: ${String(e.message || e).split('\n')[0]}`));
   await browser.close();
 
   const meta = { ms: Date.now() - t0, when: new Date().toISOString() };
@@ -828,7 +907,7 @@ async function main() {
 }
 
 if (require.main !== module) {
-  module.exports = { PROFILES, UA_SUFFIX, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, decodePng, pixelStats };
+  module.exports = { PROFILES, UA_SUFFIX, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, layoutWarnings, decodePng, pixelStats };
 } else main().catch(async (e) => {
   if (e instanceof UsageError) {
     console.error(`arcade-watch: ${e.message}`);
