@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
-const { summarize, stepSummary } = require('../../watch.js');
+const { summarize, stepSummary } = require('../../lib/core/report');
 
 const RUN = process.argv[2];
 if (!/^\d+$/.test(RUN || '')) { console.error('usage: node docs/screenshots/render.js <run-id>'); process.exit(2); }

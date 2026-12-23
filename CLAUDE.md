@@ -27,13 +27,13 @@ node watch.js --only tidewater --profiles desktop
 # Full run (every registry game + link-outs + portal/API/alias checks)
 node watch.js            # same as: npm run watch
 
-# Offline check: syntax + games.json validated against watch.js (no network, no browser)
+# Offline checks: games.json, the layers, the core with stand-ins, the CLI (no network, no browser)
 npm test
 ```
 
 Results, screenshots, `state.json` and `summary.md` are written to `./out` (gitignored).
 
-Environment variables read by `watch.js` (all optional locally):
+Environment variables read by `watch.js` and `lib/service.js` (all optional locally):
 
 | Variable | Purpose |
 |---|---|
@@ -50,13 +50,13 @@ Leave `DISCORD_WEBHOOK_URL` unset when running locally so nothing is posted to t
 
 ## Test commands
 
-There is no unit test suite. `npm test` is the offline check (what PR CI runs): `node --check` on `watch.js` and `scripts/check-config.js`, then `node scripts/check-config.js`, which fails if a game in `games.json` names a check type that `watch.js` does not define or has a malformed field, then `node scripts/test-cli.js` (unknown `--only` slugs and `--profiles` exit 2; every profile UA keeps the device UA and appends the `arcade-watch` token; it serves a fake registry on 127.0.0.1 and needs no browser). Behaviour is verified by a real run against the live arcade:
+`npm test` is the offline check (what PR CI runs): `node scripts/check-config.js`, which fails if a game in `games.json` names a check type that `lib/browser/checks` does not have or has a malformed field; `node scripts/test-layers.js`, which fails if `lib/core` or `lib/ports` loads an adapter or reaches outside; `node scripts/test-core.js`, whole runs with every port replaced; then `node scripts/test-cli.js` (unknown `--only` slugs and `--profiles` exit 2; every profile UA keeps the device UA and appends the `arcade-watch` token; it serves a fake registry on 127.0.0.1 and needs no browser). Behaviour is verified by a real run against the live arcade:
 
 ```bash
 node watch.js --only <slug> [--profiles desktop,iphone]
 ```
 
-A failing check exits non-zero; a watcher that cannot run at all exits 2, and so does a bad command line (an `--only` slug that is not a registry game, an unknown profile), which is reported without a Discord post. `watch.js` only runs `main()` when executed directly; required as a module it exports `selectGames`, `parseProfiles`, `PROFILES` and `UA_SUFFIX` for the tests.
+A failing check exits non-zero; a watcher that cannot run at all exits 2, and so does a bad command line (an `--only` slug that is not a registry game, an unknown profile), which is reported without a Discord post. `watch.js` is only the command line; tests load the modules under `lib/`.
 
 ## CI
 
@@ -67,9 +67,16 @@ A failing check exits non-zero; a watcher that cannot run at all exits 2, and so
 ## Repository layout
 
 ```
-watch.js        The whole watcher: profiles, CHECKS per game type, retry, portal/API/alias checks, state diff, Discord post, summary
+watch.js        The command line: arguments, exit codes, the alert when a run cannot start
+lib/service.js  Wires the core to its adapters; its header has the diagram and the port table
+lib/core/       What a run does (order, lanes, retries), the game list, the diff, the texts. No I/O
+lib/ports/      What the core needs from outside, one interface per file, with its contract
+lib/adapters/   Playwright, HTTP, Discord, files, the clock: one per file
+lib/browser/    Used by the Playwright adapter: profiles, page tools, in-page probes, checks/ (one file per check type)
 games.json      Portal/registry/health URLs, defaults (timeoutMs, ignore, fatal), per-game check config, link-out games, sites (a game's pages that are not portal tiles)
-scripts/check-config.js       Offline validation of games.json against the check types in watch.js (npm test)
+scripts/check-config.js       Offline validation of games.json against the check types in lib/browser/checks (npm test)
+scripts/test-layers.js        The inner layers never load the outer ones (npm test)
+scripts/test-core.js          Whole runs with every port replaced (npm test)
 scripts/red-issue.js          Decides whether the nightly run opens, comments on or closes the "watch-red" issue (two red nights in a row / first green run)
 scripts/test-cli.js           Offline tests of the CLI (--only/--profiles) and the profile user agents (npm test)
 .github/workflows/watch.yml   Daily schedule, previous-state download, artifact uploads
@@ -82,9 +89,10 @@ LICENSE         Stephenson-NC
 ## Coding conventions
 
 - Plain CommonJS JavaScript, 2-space indent, single quotes, semicolons, `camelCase` functions, `UPPER_CASE` module-level constants.
-- A check type is a function in the `CHECKS` object in `watch.js` with signature `(page, game, ctx)`. It signals failure with `fail("what went wrong")` (throws `CheckError`).
+- A check type is a function `(page, game, ctx)` in its own file under `lib/browser/checks/`, named in that folder's `index.js`. It signals failure with `fail("what went wrong")` (throws `CheckError`).
 - Use `tap(ctx, locator)` rather than `locator.click()` so the iPhone profile taps.
 - Strata (WebGL 2) pages use the `strata` check: open with `waitUntil: 'commit'`, count frames with the init-script probe and capture with `cdpShot` (CDP `Page.captureScreenshot`). Never assert a frame rate: CI draws with SwiftShader at 1-3 fps.
+- A new backend (another alert channel, say) is one file in `lib/adapters/` extending its port, plus one line in that folder's `index.js`.
 - Use the `until(...)` / `waitForChange(...)` helpers for polling instead of fixed sleeps where possible.
 - Per-game options live in `games.json`, not in code. The game list itself comes live from the registry (`/api/games`); `games.json` only adds check config, link-outs and sites (pages such as a game's community site, checked but never counted as portal tiles).
 
