@@ -16,7 +16,16 @@ const { devices } = require('playwright');
 
 const root = path.join(__dirname, '..');
 const zlib = require('zlib');
-const { PROFILES, UsageError, selectGames, parseProfiles, gameList, fetchRegistry, summarize, nextState, stepSummary, alertText, layoutWarnings, decodePng, pixelStats } = require(path.join(root, 'watch.js'));
+const lib = (name) => require(path.join(root, 'lib', name));
+const { UsageError } = lib('model');
+const { selectGames, gameList, ...core } = lib('core/games');
+const { summarize, nextState, stepSummary, alertText } = lib('core/report');
+const { layoutWarnings } = lib('core/layout');
+const { decodePng, pixelStats } = lib('core/picture');
+const PROFILES = lib('browser/profiles');
+const { HttpGameRegistry, SystemClock } = lib('adapters');
+const parseProfiles = (value) => core.parseProfiles(value, Object.keys(PROFILES));
+const fetchRegistry = (url, options) => new HttpGameRegistry(url, { clock: new SystemClock(), log: console.log, ...options }).fetch();
 
 const failures = [];
 let passed = 0;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Offline check of games.json against watch.js: no network, no browser.
-// Fails when a game names a check type that watch.js does not define, when a
+// Offline check of games.json against lib/browser/checks: no network, no browser.
+// Fails when a game names a check type that is not there, when a
 // required field is missing, or when a per-game option has the wrong shape.
 // It then runs the same rules on known-bad copies of the config and fails if
 // any of them is accepted, so a rule that stops working cannot stay green.
@@ -12,13 +12,9 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const file = process.argv[2] || path.join(root, 'games.json');
-const src = fs.readFileSync(path.join(root, 'watch.js'), 'utf8');
 
-// Check types: the methods of `const CHECKS = { ... }` plus `CHECKS.x = ...`.
-// `portal` is assigned inside portalCheck and is not a type games.json may use.
-const types = new Set();
-for (const m of src.matchAll(/^ {2}async (?:'([^']+)'|(\w+))\(page, game, ctx\)/gm)) types.add(m[1] || m[2]);
-for (const m of src.matchAll(/^CHECKS\.(\w+) = /gm)) types.add(m[1]);
+// `portal` is the run's own check and not a type games.json may use.
+const types = new Set(Object.keys(require('../lib/browser/checks')).filter((type) => type !== 'portal'));
 
 let config;
 try {
@@ -37,7 +33,7 @@ function validate(config) {
   const errors = [];
   const err = (msg) => errors.push(msg);
 
-  if (types.size === 0) err('no check types found in watch.js (did the CHECKS layout change?)');
+  if (types.size === 0) err('no check types found in lib/browser/checks');
 
   for (const key of ['registry', 'health']) if (!isUrl(config[key])) err(`${key}: not an http(s) URL`);
   if (!config.portal || !isUrl(config.portal.url)) err('portal.url: not an http(s) URL');
@@ -51,7 +47,7 @@ function validate(config) {
 
   function checkGame(where, g, isLinkout) {
     if (!g || typeof g !== 'object') return err(`${where}: not an object`);
-    if (!types.has(g.type)) err(`${where}: type "${g.type}" is not a check in watch.js (known: ${[...types].sort().join(', ')})`);
+    if (!types.has(g.type)) err(`${where}: type "${g.type}" is not a check in lib/browser/checks (known: ${[...types].sort().join(', ')})`);
     if (isLinkout) {
       if (typeof g.title !== 'string' || !g.title) err(`${where}: link-out needs a title`);
       if (!isUrl(g.url)) err(`${where}: link-out needs an http(s) url`);
@@ -60,7 +56,7 @@ function validate(config) {
     for (const k of ['settleMs', 'holdMs', 'shotTimeoutMs', 'minFrames', 'framesWithinMs', 'minStddev']) if (k in g && !Number.isFinite(g[k])) err(`${where}: ${k} must be a number`);
     for (const k of ['keys', 'ignore', 'fatal']) if (k in g && !isStrList(g[k])) err(`${where}: ${k} must be a list of strings`);
     for (const k of ['line', 'expect', 'input', 'terminal', 'canvas', 'readySelector', 'errorSelector', 'path', 'ready', 'hook', 'advance', 'act', 'click', 'clickExpect']) if (k in g && typeof g[k] !== 'string') err(`${where}: ${k} must be a string`);
-    // watch.js reads `game.terminal || '#terminal'`, so a blank value would watch
+    // The check reads `game.terminal || '#terminal'`, so a blank value would watch
     // the default element instead of failing.
     if (typeof g.terminal === 'string' && !g.terminal.trim()) err(`${where}: terminal must not be blank`);
     if ('hookExpect' in g && (!g.hookExpect || typeof g.hookExpect !== 'object' || Array.isArray(g.hookExpect))) err(`${where}: hookExpect must be an object of field: value`);
